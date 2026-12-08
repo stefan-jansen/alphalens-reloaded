@@ -19,6 +19,7 @@ from unittest import TestCase
 from unittest.mock import patch, Mock
 from parameterized import parameterized
 from numpy import nan
+from numpy.testing import assert_allclose
 from pandas import DataFrame, date_range, Timedelta, concat
 
 warnings.filterwarnings("ignore", category=UserWarning)
@@ -35,6 +36,7 @@ from alphalens.tears import (  # noqa: E402
 )  # noqa: E402
 
 from alphalens.utils import get_clean_factor_and_forward_returns  # noqa: E402
+from alphalens.plotting import plot_turnover_table  # noqa: E402
 
 
 @patch("matplotlib.pyplot.show", Mock())
@@ -240,6 +242,7 @@ class TearsTestCase(TestCase):
             (4, (1, 2, 3, 7), None, None),
             (2, (2, 3, 6), ["1D", "2D"], 20),
             (4, (1, 2, 3, 7), ["1D"], None),
+            (2, (1, 2), [], None),
         ]
     )
     def test_create_turnover_tear_sheet(
@@ -257,6 +260,29 @@ class TearsTestCase(TestCase):
         )
 
         create_turnover_tear_sheet(factor_data, turnover_periods)
+
+    @parameterized.expand([(None,), (["1D", "2D"],)])
+    def test_daily_turnover_retains_nonempty_horizons(self, turnover_periods):
+        dates = self.factor.index.get_level_values("date").unique()[:6]
+        factor_data = get_clean_factor_and_forward_returns(
+            self.factor.loc[dates],
+            self.prices,
+            quantiles=2,
+            periods=(1, 2),
+            filter_zscore=None,
+        )
+        with patch(
+            "alphalens.plotting.plot_turnover_table", wraps=plot_turnover_table
+        ) as table:
+            create_turnover_tear_sheet(factor_data, turnover_periods)
+
+        turnover, autocorrelation = plot_turnover_table(
+            *table.call_args.args, return_df=True
+        )
+        self.assertEqual(list(turnover.columns), ["1D", "2D"])
+        self.assertEqual(list(autocorrelation.columns), ["1D", "2D"])
+        assert_allclose(turnover, 0)
+        assert_allclose(autocorrelation, 1)
 
     @parameterized.expand([(2, (1, 5, 10), None), (3, (1, 2, 3, 7), 20)])
     def test_create_summary_tear_sheet(self, quantiles, periods, filter_zscore):
