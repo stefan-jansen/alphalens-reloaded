@@ -59,7 +59,8 @@ def test_intraday_cleaner_and_summary_preserve_observations_without_zero_day_tur
         plt.close("all")
 
 
-def test_intraday_turnover_and_full_tear_sheets_handle_subday_panels(capsys):
+@pytest.mark.parametrize("workflow", ["turnover", "explicit_empty", "full"])
+def test_intraday_turnover_and_full_tear_sheets_handle_subday_panels(capsys, workflow):
     dates = pd.date_range("2025-01-06 09:30", periods=12, freq="h")
     rates = np.array([0.001, 0.003, 0.006, 0.010])
     prices = pd.DataFrame(
@@ -78,21 +79,19 @@ def test_intraday_turnover_and_full_tear_sheets_handle_subday_panels(capsys):
     )
 
     try:
-        with pytest.warns(
-            UserWarning,
-            match="Skipping return periods that aren't exact multiples of days",
-        ):
-            tears.create_turnover_tear_sheet(panel)
-        assert "Turnover Analysis" in capsys.readouterr().out
-
-        tears.create_turnover_tear_sheet(panel, turnover_periods=[])
-        assert "Turnover Analysis" in capsys.readouterr().out
-
-        with pytest.warns(
-            UserWarning,
-            match="Skipping return periods that aren't exact multiples of days",
-        ):
-            tears.create_full_tear_sheet(panel)
+        if workflow == "explicit_empty":
+            tears.create_turnover_tear_sheet(panel, turnover_periods=[])
+        else:
+            tear_sheet = (
+                tears.create_full_tear_sheet
+                if workflow == "full"
+                else tears.create_turnover_tear_sheet
+            )
+            with pytest.warns(
+                UserWarning,
+                match="Skipping return periods that aren't exact multiples of days",
+            ):
+                tear_sheet(panel)
         assert "Turnover Analysis" in capsys.readouterr().out
     finally:
         plt.close("all")
