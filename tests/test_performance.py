@@ -889,6 +889,159 @@ class PerformanceTestCase(TestCase):
 
     @parameterized.expand(
         [
+            ("median_minimum", [1, 1, 0, 0, 0, 0], [0.0] * 6, True, False, True),
+            ("median_maximum", [1, 1, 1, 1, 0, 0], [0.0] * 6, True, False, True),
+            ("five_ties", [1, 1, 1, 1, 1, 0], [0.0] * 6, True, False, True),
+            ("constant", [1] * 6, [0.0] * 6, True, False, True),
+            ("single_asset", [1], [0.0], True, False, True),
+            (
+                "balanced",
+                [0, 0, 0, 1, 1, 1],
+                [-1 / 6] * 3 + [1 / 6] * 3,
+                True,
+                False,
+                True,
+            ),
+            (
+                "interior_median_ties",
+                [0, 1, 1, 1, 1, 2],
+                [-0.5, 0, 0, 0, 0, 0.5],
+                True,
+                False,
+                True,
+            ),
+            (
+                "unequal_active_sides",
+                [0, 0, 1, 1, 1, 2],
+                [-0.25, -0.25, 0, 0, 0, 0.5],
+                True,
+                False,
+                True,
+            ),
+            ("inactive_groups", [0, 0, 1, 0, 1, 1], [0.0] * 6, True, True, True),
+            (
+                "one_active_group",
+                [0, 0, 1, 0, 1, 2],
+                [0, 0, 0, -0.5, 0, 0.5],
+                True,
+                True,
+                True,
+            ),
+            (
+                "two_active_groups",
+                [0, 1, 2, 0, 1, 2],
+                [-0.25, 0, 0.25] * 2,
+                True,
+                True,
+                True,
+            ),
+            (
+                "non_demeaned_binary",
+                [1, 1, 0, 0, 0, 0],
+                [0.5, 0.5, 0, 0, 0, 0],
+                False,
+                False,
+                True,
+            ),
+            (
+                "non_demeaned_signed",
+                [-1, -1, 1, 1, 1, 1],
+                [-1 / 6] * 2 + [1 / 6] * 4,
+                False,
+                False,
+                True,
+            ),
+            (
+                "non_demeaned_groups",
+                [1, 1, 0, 1, 0, 0],
+                [0.25, 0.25, 0, 0.5, 0, 0],
+                False,
+                True,
+                True,
+            ),
+            (
+                "factor_weighted_binary",
+                [1, 1, 0, 0, 0, 0],
+                [0.25, 0.25, -0.125, -0.125, -0.125, -0.125],
+                True,
+                False,
+                False,
+            ),
+        ]
+    )
+    def test_equal_weight_median_ties_preserve_dollar_neutrality(
+        self, name, scores, expected_weights, demeaned, group_adjust, equal_weight
+    ):
+        dates = date_range("2025-03-03", periods=3, freq="B", name="date")
+        assets = list("ABCDEF")[: len(scores)]
+        factor = DataFrame([scores] * 2, index=dates[:2], columns=assets).stack()
+        groups = {
+            asset: "first" if i < 3 else "second" for i, asset in enumerate(assets)
+        }
+
+        for same_return in [True, False]:
+            with self.subTest(same_return=same_return):
+                rates = [
+                    0.01 if same_return else 0.01 * (i + 1) for i in range(len(assets))
+                ]
+                prices = DataFrame(
+                    {
+                        asset: [50 * (1 + rate) ** i for i in range(3)]
+                        for asset, rate in zip(assets, rates)
+                    },
+                    index=dates,
+                )
+                factor_data = get_clean_factor_and_forward_returns(
+                    factor,
+                    prices,
+                    periods=(1,),
+                    quantiles=None,
+                    bins=[-2, 0.5, 3],
+                    groupby=groups,
+                    max_loss=0,
+                )
+                original = factor_data.copy(deep=True)
+                weights = factor_weights(
+                    factor_data, demeaned, group_adjust, equal_weight
+                )
+                assert_series_equal(
+                    weights,
+                    Series(
+                        expected_weights * 2, index=factor_data.index, name="factor"
+                    ),
+                    check_exact=False,
+                    rtol=0,
+                    atol=1e-14,
+                )
+                returns = factor_returns(
+                    factor_data, demeaned, group_adjust, equal_weight
+                )
+                expected_return = sum(w * r for w, r in zip(expected_weights, rates))
+                assert_series_equal(
+                    returns["1D"],
+                    Series(expected_return, index=returns.index, name="1D"),
+                    check_exact=False,
+                    rtol=0,
+                    atol=1e-14,
+                )
+                contributions = factor_returns(
+                    factor_data, demeaned, group_adjust, equal_weight, by_asset=True
+                )
+                assert_series_equal(
+                    contributions["1D"],
+                    Series(
+                        [w * r for w, r in zip(expected_weights, rates)] * 2,
+                        index=factor_data.index,
+                        name="1D",
+                    ),
+                    check_exact=False,
+                    rtol=0,
+                    atol=1e-14,
+                )
+                assert_frame_equal(factor_data, original)
+
+    @parameterized.expand(
+        [
             (
                 [1, 2, 3, 4, 4, 3, 2, 1],
                 [4, 3, 2, 1, 1, 2, 3, 4],
