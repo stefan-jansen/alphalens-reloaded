@@ -20,7 +20,7 @@ from unittest.mock import patch, Mock
 from parameterized import parameterized
 from numpy import nan
 from numpy.testing import assert_allclose
-from pandas import DataFrame, date_range, Timedelta, concat
+from pandas import DataFrame, MultiIndex, Series, date_range, Timedelta, concat
 
 warnings.filterwarnings("ignore", category=UserWarning)
 warnings.filterwarnings("ignore", category=DeprecationWarning)
@@ -35,7 +35,10 @@ from alphalens.tears import (  # noqa: E402
     create_event_study_tear_sheet,
 )  # noqa: E402
 
-from alphalens.utils import get_clean_factor_and_forward_returns  # noqa: E402
+from alphalens.utils import (  # noqa: E402
+    get_clean_factor,
+    get_clean_factor_and_forward_returns,
+)
 from alphalens.plotting import plot_turnover_table  # noqa: E402
 
 
@@ -299,6 +302,47 @@ class TearsTestCase(TestCase):
 
         create_summary_tear_sheet(factor_data, long_short=True, group_neutral=False)
         create_summary_tear_sheet(factor_data, long_short=False, group_neutral=False)
+
+    @parameterized.expand(
+        [
+            (True, True, [-0.4, 0.4]),
+            (True, False, [-0.4, 0.4]),
+            (False, True, [0.6, 1.0]),
+            (False, False, [0.6, 1.0]),
+        ]
+    )
+    def test_summary_information_coefficient(self, group_neutral, long_short, expected):
+        dates = date_range("2026-01-05", periods=4, freq="B")
+        assets = ["A", "B", "C", "D"]
+        index = MultiIndex.from_product([dates, assets], names=["date", "asset"])
+        factor = Series([1.0, 2.0, 3.0, 4.0] * len(dates), index=index)
+        returns = DataFrame(
+            {
+                "1D": [0.02, 0.01, 0.15, 0.11] * len(dates),
+                "2D": [0.01, 0.02, 0.11, 0.15] * len(dates),
+            },
+            index=index,
+        )
+        factor_data = get_clean_factor(
+            factor, returns, groupby={"A": "X", "B": "X", "C": "Y", "D": "Y"},
+            quantiles=2,
+        )
+
+        for tear_sheet, options in (
+            (create_summary_tear_sheet, {"long_short": long_short}),
+            (create_information_tear_sheet, {}),
+        ):
+            with patch("alphalens.utils.display") as display:
+                tear_sheet(factor_data, group_neutral=group_neutral, **options)
+            tables = [
+                call.args[0]
+                for call in display.call_args_list
+                if "IC Mean" in call.args[0].index
+            ]
+            self.assertEqual(len(tables), 1)
+            # Raw return ranks are (2, 1, 4, 3) and (1, 2, 3, 4).
+            # Subtracting each group's mean gives (3, 2, 4, 1) and (2, 3, 1, 4).
+            assert_allclose(tables[0].loc["IC Mean", ["1D", "2D"]], expected)
 
     @parameterized.expand(
         [
