@@ -138,7 +138,7 @@ def create_summary_tear_sheet(factor_data, long_short=True, group_neutral=False)
     )
 
     # Information Analysis
-    ic = perf.factor_information_coefficient(factor_data)
+    ic = perf.factor_information_coefficient(factor_data, group_adjust=group_neutral)
     plotting.plot_information_table(ic)
 
     # Turnover Analysis
