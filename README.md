@@ -14,6 +14,16 @@
 ![Discourse users](https://img.shields.io/discourse/users?server=https%3A%2F%2Fexchange.ml4trading.io%2F)
 ![Twitter Follow](https://img.shields.io/twitter/follow/ml4trading?style=social)
 
+## Development continues in ML4T Diagnostic
+
+Alphalens Reloaded stays available and is maintained for bug, security and compatibility fixes.
+New feature work happens in [ML4T Diagnostic](https://github.com/ml4t/diagnostic), which covers
+factor analysis alongside statistical validation and backtest evaluation.
+
+- [Migrating factor analysis](https://www.ml4trading.io/docs/diagnostic/user-guide/migration/#alphalens-factor-analysis): a runnable example, and how the two workflows differ
+- [Diagnostic documentation](https://www.ml4trading.io/docs/diagnostic/)
+- [The six ML4T libraries](https://www.ml4trading.io/libraries/): data, feature engineering, models, backtesting, diagnostics and live trading
+
 Alphalens is a Python library for performance analysis of predictive
 (alpha) stock factors. Alphalens works great with the
 [Zipline](https://www.zipline.ml4trading.io/) open source backtesting library, and [Pyfolio](https://github.com/quantopian/pyfolio) which provides performance and risk analysis of financial portfolios.
@@ -24,16 +34,6 @@ The main function of Alphalens is to surface the most relevant statistics and pl
 - Information Coefficient Analysis
 - Turnover Analysis
 - Grouped Analysis
-
-# Maintenance and new projects
-
-We continue to maintain Alphalens Reloaded for bug, security and compatibility fixes.
-Our new development focuses on [ML4T Diagnostic](https://github.com/ml4t/diagnostic).
-For new projects, evaluate it through the
-[factor-analysis migration guide](https://www.ml4trading.io/docs/diagnostic/user-guide/migration/#alphalens-factor-analysis),
-which includes a runnable example and explains the differences between the workflows.
-See the [Diagnostic documentation](https://www.ml4trading.io/docs/diagnostic/) and the
-[ML4T website](https://www.ml4trading.io/) for the current libraries and their workflows.
 
 # Getting started
 
