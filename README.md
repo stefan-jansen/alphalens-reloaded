@@ -16,7 +16,7 @@
 
 Alphalens is a Python library for performance analysis of predictive
 (alpha) stock factors. Alphalens works great with the
-[Zipline](https://www.zipline.ml4trading.io/) open source backtesting library, and [Pyfolio](https://github.com/quantopian/pyfolio) which provides performance and risk analysis of financial portfolios.
+[Zipline](https://zipline.ml4trading.io/) open source backtesting library, and [Pyfolio](https://github.com/quantopian/pyfolio) which provides performance and risk analysis of financial portfolios.
 
 The main function of Alphalens is to surface the most relevant statistics and plots about an alpha factor, including:
 

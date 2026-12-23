@@ -2,56 +2,150 @@ name: Tests
 
 on:
   push:
-    branches:
-      - main
+    branches: [main]
   pull_request:
-    branches:
-      - main
+    branches: [main]
   schedule:
     - cron: "30 9 * * 6"
   workflow_dispatch:
 
+permissions:
+  contents: read
+
+env:
+  MPLBACKEND: Agg
+  OPENBLAS_NUM_THREADS: '2'
+  OMP_NUM_THREADS: '2'
+
 jobs:
-  build:
-    runs-on: ${{ matrix.os }}
+  changes:
+    name: Classify changes
+    runs-on: ubuntu-latest
+    outputs:
+      docs_only: ${{ steps.classify.outputs.docs_only }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/checkout@v7
+        with:
+          repository: ml4t/ecosystem
+          ref: 41b36c059d5f3bf1f132cb57ad090fb9060d94f7
+          path: .ecosystem
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v7
+        with:
+          python-version: '3.12'
+      - name: Exercise classification and decision regressions
+        run: uv run --no-project --with pytest python -m pytest -q .github/tests/test_ci_workflow.py
+      - id: classify
+        run: python3 .ecosystem/scripts/ci_policy.py classify
+
+  docs:
+    name: Documentation and links
+    needs: changes
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: astral-sh/setup-uv@v7
+        with:
+          python-version: '3.12'
+      - run: uv sync --extra docs
+      - name: Build documentation without executing notebooks
+        run: uv run --no-sync sphinx-build -b html -W --keep-going -D nbsphinx_execute=never docs/source docs/build/html
+      - name: Validate documentation links and anchors
+        # Coveralls rejects automated reads; the Discourse badge depends on a live
+        # third-party service. Exclude only those exact existing service URLs.
+        run: >-
+          uv run --no-sync sphinx-build -b linkcheck -W --keep-going
+          -D nbsphinx_execute=never -D linkcheck_timeout=20 -D linkcheck_retries=2
+          -D 'linkcheck_ignore=^https://coveralls\.io/github/stefan-jansen/alphalens-reloaded\?branch=main$,^https://img\.shields\.io/discourse/users\?server=https%3A%2F%2Fexchange\.ml4trading\.io%2F$'
+          docs/source docs/build/linkcheck
+
+  test:
+    name: Linux representative (${{ matrix.python }}, ${{ matrix.tox }})
+    needs: changes
+    if: >-
+      github.event_name != 'schedule' && github.event_name != 'workflow_dispatch' &&
+      needs.changes.outputs.docs_only == 'false'
+    runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        os: [ ubuntu-latest , windows-latest, macos-latest ]
-        python-version: [ '3.11', '3.12', '3.13', '3.14', '3.15' ]
+        include:
+          - python: '3.11'
+            tox: py311-pandas15-numpy1
+          - python: '3.11'
+            tox: py311-pandas23
+          - python: '3.15'
+            tox: py315-pandas3
     steps:
-      - name: Checkout alphalens
-        uses: actions/checkout@v7
-
-      - name: Set up Python ${{ matrix.python-version }}
-        uses: actions/setup-python@v7
+      - uses: actions/checkout@v7
         with:
-          python-version: ${{ matrix.python-version }}
-
-      - name: Install alphalens
+          fetch-depth: 0
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Install and lint
         run: |
           python -m pip install --upgrade pip
-          pip install tox tox-gh-actions
-          pip install -e ".[test]"
-
-      - name: Lint with flake8
-        run: |
+          python -m pip install -e ".[test]"
           flake8
-
-      - name: Unittests with tox & pytest
-        run: |
-          tox
-
-      - name: Upload coverage data to coveralls.io
+      - name: Run representative dependency environment
+        run: tox -e '${{ matrix.tox }}'
+      - name: Upload coverage
         run: coveralls --service=github
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           COVERALLS_PARALLEL: 'true'
-          COVERALLS_FLAG_NAME: ${{ matrix.os }}-py${{ matrix.python-version }}
+          COVERALLS_FLAG_NAME: linux-${{ matrix.tox }}
+
+  compatibility:
+    name: Compatibility (${{ matrix.os }}, ${{ matrix.python }})
+    needs: changes
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest]
+        python: ['3.11', '3.12', '3.13', '3.14', '3.15']
+        include:
+          - os: windows-latest
+            python: '3.12'
+          - os: macos-latest
+            python: '3.12'
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Install and lint
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install tox-gh-actions
+          python -m pip install -e ".[test]"
+          flake8
+      - name: Run every supported tox cell for this interpreter
+        run: tox
+      - name: Upload coverage
+        run: coveralls --service=github
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          COVERALLS_PARALLEL: 'true'
+          COVERALLS_FLAG_NAME: ${{ matrix.os }}-py${{ matrix.python }}
 
   coverage:
     name: Finish parallel coverage
-    needs: build
+    needs: [changes, test, compatibility]
+    if: >-
+      always() && needs.changes.result == 'success' &&
+      ((needs.test.result == 'success' && needs.compatibility.result == 'skipped') ||
+       (needs.test.result == 'skipped' && needs.compatibility.result == 'success'))
     runs-on: ubuntu-latest
     steps:
       - uses: actions/setup-python@v7
@@ -61,3 +155,22 @@ jobs:
       - run: coveralls --service=github --finish
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  decision:
+    name: CI decision
+    if: always()
+    needs: [changes, docs, test, compatibility, coverage]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7
+        with:
+          repository: ml4t/ecosystem
+          ref: 41b36c059d5f3bf1f132cb57ad090fb9060d94f7
+          path: .ecosystem
+          persist-credentials: false
+      - name: Require every applicable job and only intentional skips
+        env:
+          DOCS_ONLY: ${{ needs.changes.outputs.docs_only }}
+          NEEDS_JSON: ${{ toJSON(needs) }}
+        run: bash .github/scripts/ci_decision.sh
