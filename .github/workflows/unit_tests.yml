@@ -52,6 +52,11 @@ jobs:
       - uses: astral-sh/setup-uv@v7
         with:
           python-version: '3.12'
+      - name: Install notebook documentation converter
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes pandoc
+          pandoc --version
       - run: uv sync --extra docs
       - name: Build documentation without executing notebooks
         run: uv run --no-sync sphinx-build -b html -W --keep-going -D nbsphinx_execute=never docs/source docs/build/html
