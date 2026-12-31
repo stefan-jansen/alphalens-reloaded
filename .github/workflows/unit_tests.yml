@@ -120,8 +120,12 @@ jobs:
       - name: Run representative dependency environment
         run: tox -e '${{ matrix.tox }}'
       - name: Upload coverage
-        run: coveralls --service=github
+        shell: bash
+        run: |
+          python -m coverage report --include="*/src/alphalens/*" --fail-under=1
+          coveralls --service=github
         env:
+          COVERAGE_FILE: ${{ github.workspace }}/tmp/.coverage
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           COVERALLS_PARALLEL: 'true'
           COVERALLS_FLAG_NAME: linux-${{ matrix.tox }}
@@ -157,8 +161,12 @@ jobs:
       - name: Run every supported tox cell for this interpreter
         run: tox
       - name: Upload coverage
-        run: coveralls --service=github
+        shell: bash
+        run: |
+          python -m coverage report --include="*/src/alphalens/*" --fail-under=1
+          coveralls --service=github
         env:
+          COVERAGE_FILE: ${{ github.workspace }}/tmp/.coverage
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           COVERALLS_PARALLEL: 'true'
           COVERALLS_FLAG_NAME: ${{ matrix.os }}-py${{ matrix.python }}
