@@ -26,6 +26,89 @@ def _holiday_inputs(clock, timezone):
     return factor, prices, holidays
 
 
+@pytest.mark.parametrize(
+    "timezone, clock, holiday",
+    [
+        ("Asia/Tokyo", "0h", False),
+        ("Australia/Brisbane", "0h", False),
+        ("Australia/Brisbane", "9h", True),
+        ("UTC", "0h", False),
+        ("America/New_York", "0h", False),
+        (None, "0h", False),
+    ],
+)
+def test_daily_forward_horizons_follow_local_trading_dates(timezone, clock, holiday):
+    """Keep Friday's next two trading-session returns distinct."""
+    dates = pd.bdate_range("2026-01-09", periods=8 if holiday else 7, tz=timezone)
+    if holiday:
+        dates = dates.delete(1)
+    dates = dates + pd.Timedelta(clock)
+    assets = list("ABCD")
+    prices = pd.DataFrame(
+        [
+            [100] * 4,
+            [99, 102, 103, 110],
+            [101, 98, 120, 105],
+            [105] * 4,
+            [115] * 4,
+            [120] * 4,
+            [125] * 4,
+        ],
+        index=dates,
+        columns=assets,
+    )
+    factor = pd.Series(
+        [1.0, 2.0, 3.0, 4.0],
+        index=pd.MultiIndex.from_product(
+            [dates[:1], assets], names=["date", "asset"]
+        ),
+    )
+    original_factor, original_prices = factor.copy(deep=True), prices.copy(deep=True)
+    for periods in [(1,), (2,), (1, 2)]:
+        columns = [f"{period}D" for period in periods]
+        expected = prices.iloc[list(periods)].to_numpy().T / 100 - 1
+        forward = utils.compute_forward_returns(factor, prices, periods=periods)
+        panel = utils.get_clean_factor_and_forward_returns(
+            factor, prices, periods=periods, quantiles=2, filter_zscore=None, max_loss=0
+        )
+        assert list(forward.columns) == columns
+        assert list(utils.get_forward_returns_columns(panel.columns)) == columns
+        pd.testing.assert_index_equal(forward.index, factor.index)
+        pd.testing.assert_index_equal(panel.index, factor.index)
+        np.testing.assert_allclose(forward.to_numpy(), expected)
+        np.testing.assert_allclose(panel[columns].to_numpy(), expected)
+        if 1 in periods:
+            positions = performance.factor_positions(panel, "1D")
+            assert positions.index[-1] == dates[1]
+            np.testing.assert_array_equal(positions.iloc[-1], 0)
+    pd.testing.assert_series_equal(factor, original_factor)
+    pd.testing.assert_frame_equal(prices, original_prices)
+
+
+@pytest.mark.parametrize("clock, period", [("22:00", 4), ("09:00", 18)])
+def test_intraday_forward_horizons_keep_elapsed_hours(clock, period):
+    """Daily-calendar handling must not add a day to a subday interval."""
+    dates = pd.date_range(
+        f"2026-01-05 {clock}", periods=40, freq="h", tz="Asia/Tokyo"
+    )
+    prices = pd.DataFrame(
+        {"A": 100 + np.arange(len(dates)), "B": 100 - np.arange(len(dates))},
+        index=dates,
+    )
+    factor = pd.Series(
+        [1.0, 2.0],
+        index=pd.MultiIndex.from_product(
+            [dates[:1], prices.columns], names=["date", "asset"]
+        ),
+    )
+    panel = utils.get_clean_factor_and_forward_returns(
+        factor, prices, periods=(period,), quantiles=2, filter_zscore=None
+    )
+    column = f"{period}h"
+    assert list(utils.get_forward_returns_columns(panel.columns)) == [column]
+    np.testing.assert_allclose(panel[column], [period / 100, -period / 100])
+
+
 @pytest.mark.parametrize("clock", ["0h", "9h30min"])
 @pytest.mark.parametrize("timezone", [None, "America/New_York"])
 def test_cleaner_preserves_holiday_frequency_without_mutating_inputs(clock, timezone):

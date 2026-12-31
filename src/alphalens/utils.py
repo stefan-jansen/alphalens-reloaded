@@ -1091,11 +1091,20 @@ def diff_custom_calendar_timedeltas(start, end, freq):
             weekmask = "Mon Tue Wed Thu Fri"
             holidays = []
 
+    timediff = end - start
     if weekmask is not None and holidays is not None:
+        # Same-timezone whole-day horizons use the calendar's local dates.
+        # Switching date boundaries for partial-day intervals can add a spurious day.
+        if start.tz == end.tz and timediff % pd.Timedelta(days=1) == pd.Timedelta(0):
+            calendar_start = start.tz_localize(None)
+            calendar_end = end.tz_localize(None)
+        else:
+            calendar_start = make_naive_ts(start)
+            calendar_end = make_naive_ts(end)
         # we prefer this method as it is faster
         actual_days = np.busday_count(
-            np.array(make_naive_ts(start)).astype("datetime64[D]"),
-            np.array(make_naive_ts(end)).astype("datetime64[D]"),
+            np.array(calendar_start).astype("datetime64[D]"),
+            np.array(calendar_end).astype("datetime64[D]"),
             weekmask,
             holidays,
         )
@@ -1105,6 +1114,5 @@ def diff_custom_calendar_timedeltas(start, end, freq):
         if not freq.is_on_offset(start):
             actual_days -= 1
 
-    timediff = end - start
     delta_days = timediff.components.days - actual_days
     return timediff - pd.Timedelta(days=delta_days)
