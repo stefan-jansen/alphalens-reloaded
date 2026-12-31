@@ -1,0 +1,5 @@
+# Same two exact external-service exceptions as the native Sphinx link check.
+exclude = [
+    '^https://coveralls\.io/github/stefan-jansen/alphalens-reloaded\?branch=main$',
+    '^https://img\.shields\.io/discourse/users\?server=https%3A%2F%2Fexchange\.ml4trading\.io%2F$',
+]

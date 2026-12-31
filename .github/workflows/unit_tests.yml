@@ -68,6 +68,15 @@ jobs:
           -D nbsphinx_execute=never -D linkcheck_timeout=20 -D linkcheck_retries=2
           -D 'linkcheck_ignore=^https://coveralls\.io/github/stefan-jansen/alphalens-reloaded\?branch=main$,^https://img\.shields\.io/discourse/users\?server=https%3A%2F%2Fexchange\.ml4trading\.io%2F$'
           docs/source docs/build/linkcheck
+      - name: Validate checked-out root prose links and anchors
+        uses: lycheeverse/lychee-action@e7477775783ea5526144ba13e8db5eec57747ce8 # v2
+        with:
+          lycheeVersion: v0.24.2
+          args: >-
+            --config .github/lychee.toml --no-progress --include-fragments
+            --max-concurrency 4 --timeout 20 --max-retries 2 './*.md' './*.rst'
+      - name: Reject broken links in the actual contributor guide
+        run: uv run --no-project --with pytest python -m pytest -q .github/tests/test_root_links.py
 
   test:
     name: Linux representative (${{ matrix.python }}, ${{ matrix.tox }})
