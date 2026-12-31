@@ -1,6 +1,5 @@
 import functools
 import http.server
-import re
 import subprocess
 import sys
 import threading
@@ -36,15 +35,7 @@ def test_production_checker_rejects_missing_prose_page_and_anchor(
 
         def check(target):
             url = origin + target
-            changed, count = re.subn(
-                r"(\[[^\]]+\]\()https?://[^)]+(\))",
-                lambda match: match.group(1) + url + match.group(2),
-                content,
-                count=1,
-            )
-            if not count:
-                changed += f"\n[Link validation case]({url})\n"
-            document.write_text(changed)
+            document.write_text(content + f"\n[Link validation case]({url})\n")
             subprocess.run(["git", "add", "."], cwd=repository, check=True)
             return subprocess.run(
                 [
