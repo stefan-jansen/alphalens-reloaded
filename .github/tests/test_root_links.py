@@ -1,19 +1,26 @@
 import functools
 import http.server
+import re
 import subprocess
+import sys
 import threading
 from pathlib import Path
 
 import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
-SECURITY_URL = "https://github.com/ml4t/ecosystem/blob/main/SECURITY.md"
 
 
 @pytest.mark.parametrize("broken", ["missing.html", "security.html#missing-anchor"])
-def test_contributor_security_link_rejects_missing_page_and_anchor(tmp_path, broken):
+@pytest.mark.parametrize("path", ["CONTRIBUTING.md", "docs/maintenance.md"])
+def test_production_checker_rejects_missing_prose_page_and_anchor(
+    tmp_path, path, broken
+):
     content = (ROOT / "CONTRIBUTING.md").read_text()
-    assert SECURITY_URL in content
+    repository = tmp_path / "repository"
+    repository.mkdir()
+    subprocess.run(["git", "init", "--quiet"], cwd=repository, check=True)
+    (repository / "README.md").write_text("# Link validation fixture\n")
     (tmp_path / "security.html").write_text(
         '<h1 id="private-report">Private report</h1>'
     )
@@ -24,27 +31,32 @@ def test_contributor_security_link_rejects_missing_page_and_anchor(tmp_path, bro
         worker = threading.Thread(target=server.serve_forever, daemon=True)
         worker.start()
         origin = f"http://127.0.0.1:{server.server_port}/"
-        document = tmp_path / "CONTRIBUTING.md"
+        document = repository / path
+        document.parent.mkdir(parents=True, exist_ok=True)
 
         def check(target):
-            document.write_text(content.replace(SECURITY_URL, origin + target))
+            url = origin + target
+            changed, count = re.subn(
+                r"(\[[^\]]+\]\()https?://[^)]+(\))",
+                lambda match: match.group(1) + url + match.group(2),
+                content,
+                count=1,
+            )
+            if not count:
+                changed += f"\n[Link validation case]({url})\n"
+            document.write_text(changed)
+            subprocess.run(["git", "add", "."], cwd=repository, check=True)
             return subprocess.run(
                 [
-                    "lychee",
-                    "--config",
-                    str(ROOT / ".github/lychee.toml"),
-                    "--no-progress",
-                    "--include-fragments",
-                    "--timeout",
-                    "5",
-                    "--max-retries",
-                    "0",
+                    sys.executable,
+                    str(ROOT / ".github/scripts/check_prose_links.py"),
                     "--exclude",
                     ".*",
                     "--include",
                     r"^http://127\.0\.0\.1:",
                     str(document),
                 ],
+                cwd=repository,
                 capture_output=True,
                 text=True,
             )
