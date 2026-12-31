@@ -54,7 +54,6 @@ def test_production_checker_rejects_missing_prose_page_and_anchor(
                     ".*",
                     "--include",
                     r"^http://127\.0\.0\.1:",
-                    str(document),
                 ],
                 cwd=repository,
                 capture_output=True,
