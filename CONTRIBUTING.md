@@ -50,6 +50,12 @@ The [test workflow](.github/workflows/unit_tests.yml) defines the CI selection. 
 interpreters, so report which environments actually ran. These are Alphalens's native checks;
 they do not imply qualification against the current ML4T libraries' support matrix.
 
+`CI decision` is required on every pull request and main push. Documentation-only changes still
+build Sphinx and validate links and anchors, including this guide and prose outside the Sphinx
+source tree. Documentation builds render notebook content without executing notebooks. The workflow
+selects representative Linux tests for code changes and retains scheduled compatibility checks;
+consult it for the current matrix.
+
 For guide or template edits, inspect the rendered Markdown and its links. If the README or Sphinx
 sources change, build the documentation and inspect the affected pages. Include exact commands,
 results and any baseline limitations in the PR. Existing
