@@ -33,6 +33,38 @@ def test_all_missing_spread_without_axes_draws_nothing():
         plt.close("all")
 
 
+def test_tear_sheet_leaves_spread_panel_without_observations_unlabelled(monkeypatch):
+    dates = pd.bdate_range("2025-01-06", periods=5)
+    prices = pd.DataFrame(
+        100 * 1.01 ** np.arange(20).reshape(5, 4), index=dates, columns=list("abcd")
+    )
+    # The bottom and top bins never occur on the same date.
+    factor = pd.Series(
+        np.repeat([1.0, 2.0, 1.0, 2.0], 4),
+        index=pd.MultiIndex.from_product(
+            [dates[:4], prices.columns], names=["date", "asset"]
+        ),
+    )
+    panel = utils.get_clean_factor_and_forward_returns(
+        factor,
+        prices,
+        periods=(1,),
+        quantiles=None,
+        bins=[0.5, 1.5, 2.5],
+        filter_zscore=None,
+    )
+    titles = []
+    monkeypatch.setattr(
+        plt, "show", lambda: titles.extend(a.get_title() for a in plt.gcf().axes)
+    )
+    try:
+        tears.create_returns_tear_sheet(panel, long_short=True)
+        assert titles
+        assert not any("100% gross" in title for title in titles), titles
+    finally:
+        plt.close("all")
+
+
 def test_returns_tear_sheet_labels_and_scales_spread_and_error_band_once(monkeypatch):
     dates = pd.bdate_range("2025-01-06", periods=5)
     rates = np.array([0.001, 0.003, 0.006, 0.010])
