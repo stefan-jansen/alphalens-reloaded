@@ -412,8 +412,8 @@ def plot_ic_qq(ic, theoretical_dist=stats.norm, ax=None):
         observed = ic.dropna()
         if observed.empty:
             _annotate_panel(a, "No IC observations")
-        elif np.isclose(observed.min(), observed.max(), rtol=0, atol=1e-12):
-            # A fit with zero scale puts every point at NaN.
+        elif dist_name == "Normal" and observed.min() == observed.max():
+            # The normal fit has zero scale here, so no point would be visible.
             _annotate_panel(
                 a,
                 "No Q-Q fit: IC is %.3f\nin all observations (n=%d)"

@@ -58,17 +58,17 @@ def test_each_horizon_keeps_its_own_missing_dates_and_true_zero():
         {
             "factor": up * 5,
             "1D": up + missing + flat + down + up,
-            "5D": down + up + up + missing + flat,
+            "5D": down + up + up + missing + up,
         },
         index=index,
     )
     ic = performance.factor_information_coefficient(data)
     np.testing.assert_allclose(ic["1D"], [1, np.nan, 0, -1, 1], atol=1e-14)
-    np.testing.assert_allclose(ic["5D"], [-1, 1, 1, np.nan, 0], atol=1e-14)
+    np.testing.assert_allclose(ic["5D"], [-1, 1, 1, np.nan, 1], atol=1e-14)
 
     table = plotting.plot_information_table(ic, return_df=True)
 
-    for horizon, observed in {"1D": [1, 0, -1, 1], "5D": [-1, 1, 1, 0]}.items():
+    for horizon, observed in {"1D": [1, 0, -1, 1], "5D": [-1, 1, 1, 1]}.items():
         expected = stats.ttest_1samp(observed, 0)
         np.testing.assert_allclose(
             table.loc[horizon],
@@ -83,3 +83,16 @@ def test_each_horizon_keeps_its_own_missing_dates_and_true_zero():
             ],
             atol=1e-12,
         )
+
+    try:
+        _, hist = plt.subplots(1, 2)
+        plotting.plot_ic_hist(ic, ax=hist)
+        assert [ax.texts[0].get_text().split()[:2] for ax in hist] == [
+            ["Mean", "0.250"],
+            ["Mean", "0.500"],
+        ]
+        _, qq = plt.subplots(1, 2)
+        plotting.plot_ic_qq(ic, ax=qq)
+        assert [len(ax.lines[0].get_xdata()) for ax in qq] == [4, 4]
+    finally:
+        plt.close("all")

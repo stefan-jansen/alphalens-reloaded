@@ -2,6 +2,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 import pytest
+from scipy import stats
 
 from alphalens import performance, plotting, utils
 
@@ -72,6 +73,27 @@ def test_qq_labels_and_explains_horizon_without_normal_fit(count):
         assert "1D" in ax.get_title()
         note = " ".join(text.get_text() for text in ax.texts)
         assert ("n=%d" % count if count else "No IC observations") in note
+    finally:
+        plt.close("all")
+
+
+@pytest.mark.parametrize(
+    "values, dist",
+    [
+        ([0.4, 0.4], stats.t),
+        ([0.4], stats.t),
+        ([0.2, 0.2000000000005], stats.norm),
+    ],
+)
+def test_qq_still_plots_samples_that_have_a_fit(values, dist):
+    ic = pd.DataFrame(
+        {"1D": values}, index=pd.bdate_range("2024-01-01", periods=len(values))
+    )
+    _, ax = plt.subplots()
+    try:
+        plotting.plot_ic_qq(ic, theoretical_dist=dist, ax=[ax])
+        assert len(ax.lines[0].get_xdata()) == len(values)
+        assert not ax.texts
     finally:
         plt.close("all")
 
