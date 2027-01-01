@@ -593,20 +593,24 @@ def plot_mean_quantile_returns_spread_time_series(
 
     Parameters
     ----------
-    mean_returns_spread : pd.Series
-        Series with 50% long / 50% short quantile returns by period.
-    std_err : pd.Series
-        Series with standard error of the 100% gross quantile
-        return each period.
+    mean_returns_spread : pd.Series or pd.DataFrame
+        Quantile return spread by date, one column per period. The plot does
+        not rescale it; see performance.compute_mean_returns_spread for the
+        50% long / 50% short series.
+    std_err : pd.Series or pd.DataFrame
+        Standard error of the spread, same shape as mean_returns_spread.
     bandwidth : float
         Width of displayed error bands in standard deviations.
-    ax : matplotlib.Axes, optional
-        Axes upon which to plot.
+    ax : matplotlib.Axes or list of matplotlib.Axes, optional
+        Axes upon which to plot. For a DataFrame, a list with one Axes per
+        column.
 
     Returns
     -------
-    ax : matplotlib.Axes
-        The axes that were plotted on.
+    ax : matplotlib.Axes or list of matplotlib.Axes
+        The axes that were plotted on; a list for a DataFrame. A column with
+        only missing values is not drawn, and its entry is the ax passed in
+        (None without one).
     """
 
     if isinstance(mean_returns_spread, pd.DataFrame):
@@ -622,12 +626,15 @@ def plot_mean_quantile_returns_spread_time_series(
                 fr_column, std_err=stdn, bandwidth=bandwidth, ax=a
             )
             ax[i] = a
+            if a is None:
+                continue
             curr_ymin, curr_ymax = a.get_ylim()
             ymin = curr_ymin if ymin is None else min(ymin, curr_ymin)
             ymax = curr_ymax if ymax is None else max(ymax, curr_ymax)
 
         for a in ax:
-            a.set_ylim([ymin, ymax])
+            if a is not None:
+                a.set_ylim([ymin, ymax])
 
         return ax
 
@@ -635,9 +642,8 @@ def plot_mean_quantile_returns_spread_time_series(
         return ax
 
     periods = mean_returns_spread.name
-    title = (
-        "Long-Short Quantile Return (100% gross) "
-        "({} Period Forward Return)".format(periods if periods is not None else "")
+    title = "Long-Short Quantile Return " "({} Period Forward Return)".format(
+        periods if periods is not None else ""
     )
 
     if ax is None:
@@ -665,7 +671,7 @@ def plot_mean_quantile_returns_spread_time_series(
 
     ylim = np.nanpercentile(abs(mean_returns_spread_bps.values), 95)
     ax.set(
-        ylabel="Long-Short Return (bps, 100% gross)",
+        ylabel="Long-Short Return (bps)",
         xlabel="",
         title=title,
         ylim=(-ylim, ylim),
