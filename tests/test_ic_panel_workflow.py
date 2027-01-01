@@ -1,0 +1,88 @@
+import matplotlib.pyplot as plt
+import numpy as np
+import pandas as pd
+import pytest
+
+from alphalens import performance, plotting, utils
+
+
+def _factor_panel(factor, returns):
+    index = pd.MultiIndex.from_product(
+        [pd.bdate_range("2024-01-01", periods=len(returns) // 4), list("ABCD")],
+        names=["date", "asset"],
+    )
+    return pd.DataFrame({"factor": factor, "1D": np.array(returns) / 100}, index=index)
+
+
+@pytest.mark.parametrize("return_df", [True, False])
+def test_repeated_periods_keep_scalar_statistics_and_print(return_df):
+    dates = pd.bdate_range("2024-01-01", periods=4)
+    returns = np.array([[0.01, 0.02, 0.03], [0.01, 0.03, 0.02], [0.01, 0.02, 0.03]])
+    prices = pd.DataFrame(
+        np.vstack([np.ones(3), (1 + returns).cumprod(axis=0)]),
+        index=dates,
+        columns=list("ABC"),
+    )
+    factor = pd.DataFrame(
+        [[1, 2, 3]] * 3, index=dates[:-1], columns=prices.columns
+    ).stack()
+    factor.index.names = ["date", "asset"]
+    clean = utils.get_clean_factor_and_forward_returns(
+        factor, prices, periods=(1, 1), quantiles=1
+    )
+    ic = performance.factor_information_coefficient(clean)
+    assert list(ic.columns).count("1D") >= 2
+
+    table = plotting.plot_information_table(ic, return_df=return_df)
+
+    if return_df:
+        pd.testing.assert_index_equal(table.index, ic.columns)
+        assert table.dtypes.map(pd.api.types.is_numeric_dtype).all(), table.dtypes
+        np.testing.assert_allclose(table["t-stat(IC)"], 5.0)
+    else:
+        assert table is None
+
+
+def test_series_keeps_mean_standard_deviation_and_risk_adjusted_ic():
+    data = _factor_panel(
+        [1, 2, 3, 4] * 3 + [1, 1, 1, 1],
+        [2, 4, 1, 3, 3, 1, 4, 2, 4, 1, 2, 3, 1, 2, 3, 4],
+    )
+    ic = performance.factor_information_coefficient(data)
+    np.testing.assert_allclose(ic["1D"], [0, 0, -0.2, np.nan], atol=1e-14)
+
+    table = plotting.plot_information_table(ic["1D"], return_df=True)
+
+    np.testing.assert_allclose(
+        table.loc["1D", ["IC Mean", "IC Std.", "Risk-Adjusted IC", "t-stat(IC)"]],
+        [-1 / 15, 0.2 / np.sqrt(3), -1 / np.sqrt(3), -1],
+    )
+
+
+@pytest.mark.parametrize("count", [2, 1, 0])
+def test_qq_labels_and_explains_horizon_without_normal_fit(count):
+    data = _factor_panel(
+        [1, 2, 3, 4] * count + [1, 1, 1, 1] * (3 - count), [1, 2, 3, 4] * 3
+    )
+    ic = performance.factor_information_coefficient(data)
+    np.testing.assert_allclose(ic["1D"], [1.0] * count + [np.nan] * (3 - count))
+    _, ax = plt.subplots()
+    try:
+        plotting.plot_ic_qq(ic, ax=[ax])
+        assert "1D" in ax.get_title()
+        note = " ".join(text.get_text() for text in ax.texts)
+        assert ("n=%d" % count if count else "No IC observations") in note
+    finally:
+        plt.close("all")
+
+
+def test_empty_ic_histogram_keeps_horizon_label():
+    ic = pd.DataFrame(
+        {"1D": [np.nan] * 3}, index=pd.bdate_range("2024-01-01", periods=3)
+    )
+    _, ax = plt.subplots()
+    try:
+        plotting.plot_ic_hist(ic, ax=[ax])
+        assert "1D" in ax.get_title()
+    finally:
+        plt.close("all")

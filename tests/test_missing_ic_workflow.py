@@ -2,6 +2,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 import pytest
+from scipy import stats
 
 from alphalens import performance, plotting, utils
 
@@ -45,3 +46,40 @@ def test_constant_factor_day_does_not_poison_information_statistics_or_add_zero_
         assert len(qq.lines[0].get_xdata()) == 4
     finally:
         plt.close("all")
+
+
+def test_each_horizon_keeps_its_own_missing_dates_and_true_zero():
+    index = pd.MultiIndex.from_product(
+        [pd.bdate_range("2024-01-01", periods=5), list("ABCD")], names=["date", "asset"]
+    )
+    up, down, flat = [1, 2, 3, 4], [4, 3, 2, 1], [2, 4, 1, 3]
+    missing = [np.nan] * 4
+    data = pd.DataFrame(
+        {
+            "factor": up * 5,
+            "1D": up + missing + flat + down + up,
+            "5D": down + up + up + missing + flat,
+        },
+        index=index,
+    )
+    ic = performance.factor_information_coefficient(data)
+    np.testing.assert_allclose(ic["1D"], [1, np.nan, 0, -1, 1], atol=1e-14)
+    np.testing.assert_allclose(ic["5D"], [-1, 1, 1, np.nan, 0], atol=1e-14)
+
+    table = plotting.plot_information_table(ic, return_df=True)
+
+    for horizon, observed in {"1D": [1, 0, -1, 1], "5D": [-1, 1, 1, 0]}.items():
+        expected = stats.ttest_1samp(observed, 0)
+        np.testing.assert_allclose(
+            table.loc[horizon],
+            [
+                np.mean(observed),
+                np.std(observed, ddof=1),
+                np.mean(observed) / np.std(observed, ddof=1),
+                expected.statistic,
+                expected.pvalue,
+                stats.skew(observed),
+                stats.kurtosis(observed),
+            ],
+            atol=1e-12,
+        )

@@ -192,8 +192,9 @@ def _stat_ignoring_missing(ic_data, stat):
     """
     frame = _ic_columns(ic_data)
     values = []
-    for column in frame.columns:
-        clean = frame[column].dropna()
+    # items() yields one Series per column, also when two columns share a label.
+    for _, column in frame.items():
+        clean = column.dropna()
         if len(clean) == 0:
             values.append(np.nan)
         else:
@@ -205,8 +206,8 @@ def _ttest_ignoring_missing(ic_data):
     frame = _ic_columns(ic_data)
     statistics = []
     pvalues = []
-    for column in frame.columns:
-        clean = frame[column].dropna()
+    for _, column in frame.items():
+        clean = column.dropna()
         if len(clean) < 2:
             statistics.append(np.nan)
             pvalues.append(np.nan)
@@ -220,7 +221,12 @@ def _ttest_ignoring_missing(ic_data):
     )
 
 
+def _annotate_panel(ax, text):
+    ax.text(0.5, 0.5, text, ha="center", va="center", transform=ax.transAxes)
+
+
 def plot_information_table(ic_data, return_df=False):
+    ic_data = _ic_columns(ic_data)
     ic_summary_table = pd.DataFrame()
     ic_summary_table["IC Mean"] = ic_data.mean()
     ic_summary_table["IC Std."] = ic_data.std()
@@ -341,6 +347,8 @@ def plot_ic_hist(ic, ax=None):
         # and the kernel density toward zero.
         observed = ic.dropna()
         if observed.empty:
+            a.set(title="%s Period IC" % period_num, xlabel="IC")
+            _annotate_panel(a, "No IC observations")
             continue
         sns.histplot(observed, kde=True, ax=a)
         a.set(title="%s Period IC" % period_num, xlabel="IC")
@@ -403,14 +411,22 @@ def plot_ic_qq(ic, theoretical_dist=stats.norm, ax=None):
     for a, (period_num, ic) in zip(ax, ic.items()):
         observed = ic.dropna()
         if observed.empty:
-            continue
-        sm.qqplot(
-            observed.values,
-            theoretical_dist,
-            fit=True,
-            line="45",
-            ax=a,
-        )
+            _annotate_panel(a, "No IC observations")
+        elif np.isclose(observed.min(), observed.max(), rtol=0, atol=1e-12):
+            # A fit with zero scale puts every point at NaN.
+            _annotate_panel(
+                a,
+                "No Q-Q fit: IC is %.3f\nin all observations (n=%d)"
+                % (observed.iloc[0], len(observed)),
+            )
+        else:
+            sm.qqplot(
+                observed.values,
+                theoretical_dist,
+                fit=True,
+                line="45",
+                ax=a,
+            )
         a.set(
             title="{} Period IC {} Dist. Q-Q".format(period_num, dist_name),
             ylabel="Observed Quantile",
