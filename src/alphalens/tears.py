@@ -295,6 +295,13 @@ def create_returns_tear_sheet(
         bandwidth=0.5,
         ax=ax_mean_quantile_returns_spread_ts,
     )
+    # The spread computed above is at 100% gross; the plot cannot know that.
+    for ax, period in zip(ax_mean_quantile_returns_spread_ts, mean_ret_spread_quant):
+        ax.set(
+            title="Long-Short Quantile Return (100% gross) "
+            "({} Period Forward Return)".format(period),
+            ylabel="Long-Short Return (bps, 100% gross)",
+        )
 
     plt.show()
     gf.close()

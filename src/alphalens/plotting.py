@@ -577,11 +577,12 @@ def plot_mean_quantile_returns_spread_time_series(
 
     Parameters
     ----------
-    mean_returns_spread : pd.Series
-        Series with 50% long / 50% short quantile returns by period.
-    std_err : pd.Series
-        Series with standard error of the 100% gross quantile
-        return each period.
+    mean_returns_spread : pd.Series or pd.DataFrame
+        Quantile return spread by date, one column per period. The plot does
+        not rescale it; see performance.compute_mean_returns_spread for the
+        50% long / 50% short series.
+    std_err : pd.Series or pd.DataFrame
+        Standard error of the spread, same shape as mean_returns_spread.
     bandwidth : float
         Width of displayed error bands in standard deviations.
     ax : matplotlib.Axes, optional
@@ -619,9 +620,8 @@ def plot_mean_quantile_returns_spread_time_series(
         return ax
 
     periods = mean_returns_spread.name
-    title = (
-        "Long-Short Quantile Return (100% gross) "
-        "({} Period Forward Return)".format(periods if periods is not None else "")
+    title = "Long-Short Quantile Return " "({} Period Forward Return)".format(
+        periods if periods is not None else ""
     )
 
     if ax is None:
@@ -649,7 +649,7 @@ def plot_mean_quantile_returns_spread_time_series(
 
     ylim = np.nanpercentile(abs(mean_returns_spread_bps.values), 95)
     ax.set(
-        ylabel="Long-Short Return (bps, 100% gross)",
+        ylabel="Long-Short Return (bps)",
         xlabel="",
         title=title,
         ylim=(-ylim, ylim),
