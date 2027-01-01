@@ -16,7 +16,7 @@ def _factor_panel(factor, returns):
 
 
 @pytest.mark.parametrize("return_df", [True, False])
-def test_repeated_periods_keep_scalar_statistics_and_print(return_df):
+def test_repeated_periods_keep_scalar_statistics_and_print(return_df, monkeypatch):
     dates = pd.bdate_range("2024-01-01", periods=4)
     returns = np.array([[0.01, 0.02, 0.03], [0.01, 0.03, 0.02], [0.01, 0.02, 0.03]])
     prices = pd.DataFrame(
@@ -34,6 +34,9 @@ def test_repeated_periods_keep_scalar_statistics_and_print(return_df):
     ic = performance.factor_information_coefficient(clean)
     assert list(ic.columns).count("1D") >= 2
 
+    printed = []
+    monkeypatch.setattr(utils, "print_table", printed.append)
+
     table = plotting.plot_information_table(ic, return_df=return_df)
 
     if return_df:
@@ -41,7 +44,32 @@ def test_repeated_periods_keep_scalar_statistics_and_print(return_df):
         assert table.dtypes.map(pd.api.types.is_numeric_dtype).all(), table.dtypes
         np.testing.assert_allclose(table["t-stat(IC)"], 5.0)
     else:
+        # The printed layout has one column per horizon.
         assert table is None
+        pd.testing.assert_index_equal(printed[0].columns, ic.columns)
+        np.testing.assert_allclose(printed[0].loc["t-stat(IC)"].astype(float), 5.0)
+
+
+def test_repeated_labels_keep_each_columns_own_statistics():
+    ic = pd.DataFrame(
+        [[0.1, -0.4], [0.2, -0.1], [0.6, np.nan], [0.3, -0.2]],
+        index=pd.bdate_range("2024-01-01", periods=4),
+        columns=["1D", "1D"],
+    )
+
+    table = plotting.plot_information_table(ic, return_df=True)
+
+    for row, observed in enumerate([[0.1, 0.2, 0.6, 0.3], [-0.4, -0.1, -0.2]]):
+        test = stats.ttest_1samp(observed, 0)
+        np.testing.assert_allclose(
+            table.iloc[row][["IC Mean", "t-stat(IC)", "IC Skew", "IC Kurtosis"]],
+            [
+                np.mean(observed),
+                test.statistic,
+                stats.skew(observed),
+                stats.kurtosis(observed),
+            ],
+        )
 
 
 def test_series_keeps_mean_standard_deviation_and_risk_adjusted_ic():

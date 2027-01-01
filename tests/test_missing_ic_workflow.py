@@ -68,7 +68,8 @@ def test_each_horizon_keeps_its_own_missing_dates_and_true_zero():
 
     table = plotting.plot_information_table(ic, return_df=True)
 
-    for horizon, observed in {"1D": [1, 0, -1, 1], "5D": [-1, 1, 1, 1]}.items():
+    samples = [[1, 0, -1, 1], [-1, 1, 1, 1]]
+    for horizon, observed in zip(["1D", "5D"], samples):
         expected = stats.ttest_1samp(observed, 0)
         np.testing.assert_allclose(
             table.loc[horizon],
@@ -87,12 +88,23 @@ def test_each_horizon_keeps_its_own_missing_dates_and_true_zero():
     try:
         _, hist = plt.subplots(1, 2)
         plotting.plot_ic_hist(ic, ax=hist)
-        assert [ax.texts[0].get_text().split()[:2] for ax in hist] == [
-            ["Mean", "0.250"],
-            ["Mean", "0.500"],
-        ]
         _, qq = plt.subplots(1, 2)
         plotting.plot_ic_qq(ic, ax=qq)
-        assert [len(ax.lines[0].get_xdata()) for ax in qq] == [4, 4]
+        for observed, hist_ax, qq_ax in zip(samples, hist, qq):
+            bars = hist_ax.patches
+            edges = [bar.get_x() for bar in bars]
+            edges.append(edges[-1] + bars[-1].get_width())
+            np.testing.assert_allclose(
+                [edges[0], edges[-1]], [min(observed), max(observed)]
+            )
+            np.testing.assert_allclose(
+                [bar.get_height() for bar in bars],
+                np.histogram(observed, bins=edges)[0],
+            )
+            np.testing.assert_allclose(
+                qq_ax.lines[0].get_ydata(),
+                (np.sort(observed) - np.mean(observed)) / np.std(observed),
+                atol=1e-12,
+            )
     finally:
         plt.close("all")
