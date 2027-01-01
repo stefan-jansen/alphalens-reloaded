@@ -23,6 +23,16 @@ def test_raw_spread_plot_does_not_claim_unit_gross_or_rescale(as_frame):
         plt.close("all")
 
 
+def test_all_missing_spread_without_axes_draws_nothing():
+    spread = pd.Series(np.nan, index=pd.bdate_range("2025-01-06", periods=3), name="1D")
+    plot = plotting.plot_mean_quantile_returns_spread_time_series
+    try:
+        assert plot(spread) is None
+        assert plot(spread.to_frame()) == [None]
+    finally:
+        plt.close("all")
+
+
 def test_returns_tear_sheet_labels_and_scales_spread_and_error_band_once(monkeypatch):
     dates = pd.bdate_range("2025-01-06", periods=5)
     rates = np.array([0.001, 0.003, 0.006, 0.010])

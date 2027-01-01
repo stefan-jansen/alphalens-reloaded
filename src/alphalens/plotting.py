@@ -592,7 +592,9 @@ def plot_mean_quantile_returns_spread_time_series(
     Returns
     -------
     ax : matplotlib.Axes or list of matplotlib.Axes
-        The axes that were plotted on; a list for a DataFrame.
+        The axes that were plotted on; a list for a DataFrame. A column with
+        only missing values is not drawn, and its entry is the ax passed in
+        (None without one).
     """
 
     if isinstance(mean_returns_spread, pd.DataFrame):
@@ -608,12 +610,15 @@ def plot_mean_quantile_returns_spread_time_series(
                 fr_column, std_err=stdn, bandwidth=bandwidth, ax=a
             )
             ax[i] = a
+            if a is None:
+                continue
             curr_ymin, curr_ymax = a.get_ylim()
             ymin = curr_ymin if ymin is None else min(ymin, curr_ymin)
             ymax = curr_ymax if ymax is None else max(ymax, curr_ymax)
 
         for a in ax:
-            a.set_ylim([ymin, ymax])
+            if a is not None:
+                a.set_ylim([ymin, ymax])
 
         return ax
 
