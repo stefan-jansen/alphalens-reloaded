@@ -594,7 +594,8 @@ def compute_mean_returns_spread(mean_returns, upper_quant, lower_quant, std_err=
     -------
     mean_return_difference : pd.DataFrame
         Half the difference between the upper and lower quantile returns,
-        indexed by date with one column per period.
+        one column per period, indexed like mean_returns without the
+        factor_quantile level.
     joint_std_err : pd.DataFrame or None
         Standard error of that halved difference, same shape.
         None if std_err is None.
