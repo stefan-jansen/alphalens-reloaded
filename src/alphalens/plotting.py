@@ -412,7 +412,7 @@ def plot_ic_qq(ic, theoretical_dist=stats.norm, ax=None):
         observed = ic.dropna()
         if observed.empty:
             _annotate_panel(a, "No IC observations")
-        elif dist_name == "Normal" and observed.min() == observed.max():
+        elif theoretical_dist is stats.norm and observed.min() == observed.max():
             # The normal fit has zero scale here, so no point would be visible.
             _annotate_panel(
                 a,

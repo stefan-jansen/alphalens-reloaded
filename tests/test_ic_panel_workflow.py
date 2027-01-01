@@ -7,6 +7,13 @@ from scipy import stats
 from alphalens import performance, plotting, utils
 
 
+class _UnitScaleNormal(type(stats.norm)):
+    """A normal generator whose fit keeps a usable scale for constant data."""
+
+    def fit(self, data, *args, **kwargs):
+        return float(np.mean(data)), 1.0
+
+
 def _factor_panel(factor, returns):
     index = pd.MultiIndex.from_product(
         [pd.bdate_range("2024-01-01", periods=len(returns) // 4), list("ABCD")],
@@ -111,6 +118,7 @@ def test_qq_labels_and_explains_horizon_without_normal_fit(count):
         ([0.4, 0.4], stats.t),
         ([0.4], stats.t),
         ([0.2, 0.2000000000005], stats.norm),
+        ([0.2, 0.2], _UnitScaleNormal()),
     ],
 )
 def test_qq_still_plots_samples_that_have_a_fit(values, dist):
