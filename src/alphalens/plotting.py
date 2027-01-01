@@ -585,13 +585,14 @@ def plot_mean_quantile_returns_spread_time_series(
         Standard error of the spread, same shape as mean_returns_spread.
     bandwidth : float
         Width of displayed error bands in standard deviations.
-    ax : matplotlib.Axes, optional
-        Axes upon which to plot.
+    ax : matplotlib.Axes or list of matplotlib.Axes, optional
+        Axes upon which to plot. For a DataFrame, a list with one Axes per
+        column.
 
     Returns
     -------
-    ax : matplotlib.Axes
-        The axes that were plotted on.
+    ax : matplotlib.Axes or list of matplotlib.Axes
+        The axes that were plotted on; a list for a DataFrame.
     """
 
     if isinstance(mean_returns_spread, pd.DataFrame):
