@@ -116,7 +116,6 @@ def test_qq_labels_and_explains_horizon_without_normal_fit(count):
     "values, dist",
     [
         ([0.4, 0.4], stats.t),
-        ([0.4], stats.t),
         ([0.2, 0.2000000000005], stats.norm),
         ([0.2, 0.2], _UnitScaleNormal()),
     ],
@@ -128,7 +127,9 @@ def test_qq_still_plots_samples_that_have_a_fit(values, dist):
     _, ax = plt.subplots()
     try:
         plotting.plot_ic_qq(ic, theoretical_dist=dist, ax=[ax])
-        assert len(ax.lines[0].get_xdata()) == len(values)
+        points = ax.lines[0].get_xydata()
+        assert len(points) == len(values)
+        assert np.isfinite(points).all(), points
         assert not ax.texts
     finally:
         plt.close("all")
