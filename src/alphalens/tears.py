@@ -58,6 +58,27 @@ class GridFigure(object):
         self.gs = None
 
 
+def _drop_repeated_horizons(factor_data):
+    """
+    Keep one copy of each forward return column that was requested twice.
+
+    ``periods=(1, 1)`` yields two identical ``1D`` columns. The second copy adds
+    no information, and label based selection returns both for either one.
+    Columns that share a label but hold different values are left untouched.
+    """
+    columns = factor_data.columns
+    horizons = set(utils.get_forward_returns_columns(columns))
+    keep = []
+    for position, label in enumerate(columns):
+        first = list(columns).index(label)
+        keep.append(
+            label not in horizons
+            or position == first
+            or not factor_data.iloc[:, position].equals(factor_data.iloc[:, first])
+        )
+    return factor_data if all(keep) else factor_data.loc[:, keep]
+
+
 @plotting.customize
 def create_summary_tear_sheet(factor_data, long_short=True, group_neutral=False):
     """
@@ -79,6 +100,8 @@ def create_summary_tear_sheet(factor_data, long_short=True, group_neutral=False)
         Should this computation happen on a group neutral portfolio? if so,
         returns demeaning will occur on the group level.
     """
+
+    factor_data = _drop_repeated_horizons(factor_data)
 
     # Returns Analysis
     mean_quant_ret, std_quantile = perf.mean_return_by_quantile(
@@ -202,6 +225,8 @@ def create_returns_tear_sheet(
     by_group : bool
         If True, display graphs separately for each group.
     """
+
+    factor_data = _drop_repeated_horizons(factor_data)
 
     factor_returns = perf.factor_returns(factor_data, long_short, group_neutral)
 
@@ -426,6 +451,8 @@ def create_turnover_tear_sheet(factor_data, turnover_periods=None):
         ['1D', '2D'] could be used instead
     """
 
+    factor_data = _drop_repeated_horizons(factor_data)
+
     if turnover_periods is None:
         input_periods = utils.get_forward_returns_columns(
             factor_data.columns, require_exact_day_multiple=True
@@ -516,6 +543,8 @@ def create_full_tear_sheet(
     by_group : bool
         If True, display graphs separately for each group.
     """
+
+    factor_data = _drop_repeated_horizons(factor_data)
 
     plotting.plot_quantile_statistics_table(factor_data)
     create_returns_tear_sheet(
